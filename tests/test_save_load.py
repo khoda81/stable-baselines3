@@ -177,6 +177,51 @@ def test_save_load(tmp_path, model_class):
     os.remove(tmp_path / "test_save.zip")
 
 
+@pytest.mark.skipif(not th.cuda.is_available(), reason="Requires CUDA")
+@pytest.mark.parametrize("optimizer_class", [th.optim.Adam, th.optim.AdamW])
+@pytest.mark.parametrize("optimizer_kwargs", [{}, {"capturable": True}, {"fused": True}])
+def test_adam_step_device_after_load(tmp_path, optimizer_class, optimizer_kwargs):
+    # Exercise both TD3 optimizers, including state initialized before saving.
+    model = TD3(
+        "MlpPolicy",
+        "Pendulum-v1",
+        device="cuda",
+        buffer_size=64,
+        learning_starts=0,
+        batch_size=8,
+        train_freq=1,
+        gradient_steps=2,
+        policy_kwargs=dict(net_arch=[16], optimizer_class=optimizer_class, optimizer_kwargs=optimizer_kwargs),
+    ).learn(8)
+    expected_device = "cuda" if optimizer_kwargs else "cpu"
+    original_steps = []
+    for optimizer in (model.actor.optimizer, model.critic.optimizer):
+        assert optimizer.state
+        original_steps.append([state["step"].item() for state in optimizer.state.values()])
+        for state in optimizer.state.values():
+            assert state["step"].device.type == expected_device
+
+    path = tmp_path / "adam.zip"
+    model.save(path)
+
+    # Cover both full model loading and loading parameters into an existing model.
+    restored = TD3.load(path, env=model.get_env(), device="cuda")
+    model.set_parameters(str(path), device="cuda")
+    for learner in (model, restored):
+        for optimizer, steps in zip((learner.actor.optimizer, learner.critic.optimizer), original_steps, strict=True):
+            for state, step in zip(optimizer.state.values(), steps, strict=True):
+                assert state["step"].device.type == expected_device
+                assert state["step"].item() == step
+                assert state["exp_avg"].device.type == "cuda"
+                assert state["exp_avg_sq"].device.type == "cuda"
+
+    restored.learn(2, reset_num_timesteps=False)
+    for optimizer, steps in zip((restored.actor.optimizer, restored.critic.optimizer), original_steps, strict=True):
+        for state, step in zip(optimizer.state.values(), steps, strict=True):
+            assert state["step"].device.type == expected_device
+            assert state["step"].item() > step
+
+
 @pytest.mark.parametrize("model_class", MODEL_LIST)
 def test_set_env(tmp_path, model_class):
     """

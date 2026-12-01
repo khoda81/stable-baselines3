@@ -628,6 +628,18 @@ class BaseAlgorithm(ABC):
                 # Solution: Just load the state-dict as is, and trust
                 # the user has provided a sensible state dictionary.
                 attr.load_state_dict(params[name])  # type: ignore[arg-type]
+                # Loading a zip archive maps all tensors to the requested device,
+                # including Adam's step counters. Non-capturable, non-fused Adam
+                # intentionally keeps these on CPU to avoid device synchronization
+                # during bias correction. Restore that placement after loading.
+                if isinstance(attr, (th.optim.Adam, th.optim.AdamW)):
+                    for group in attr.param_groups:
+                        if not group.get("capturable", False) and not group.get("fused", False):
+                            for param in group["params"]:
+                                state = attr.state.get(param, {})
+                                step = state.get("step")
+                                if isinstance(step, th.Tensor):
+                                    state["step"] = step.cpu()
             else:
                 # Assume attr is th.nn.Module
                 attr.load_state_dict(params[name], strict=exact_match)
