@@ -11,6 +11,7 @@
 - Added official support for Python 3.14
 
 ### Bug Fixes:
+- Fixed unintended GPU synchronization after loading Adam and AdamW optimizer step counters on CUDA (@khoda81)
 
 ### [SB3-Contrib]
 
@@ -1944,7 +1945,7 @@ And all the contributors:
 @lutogniew @lbergmann1 @lukashass @BertrandDecoster @pseudo-rnd-thoughts @stefanbschneider @kyle-he @PatrickHelm @corentinlger
 @marekm4 @stagoverflow @rushitnshah @markscsmith @NickLucche @cschindlbeck @peteole @jak3122 @will-maclean
 @brn-dev @jmacglashan @kplers @MarcDcls @chrisgao99 @pstahlhofen @akanto @Trenza1ore @JonathanColetti @unexploredtest @Koustav-github
-@m-abr @shoumikhin
+@m-abr @shoumikhin @khoda81
 
 [@adamgleave]: https://github.com/adamgleave
 [@araffin]: https://github.com/araffin
